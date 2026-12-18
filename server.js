@@ -2,20 +2,11 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { cleanUsage } from './lib/clean.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const source = JSON.parse(await readFile(path.join(root, 'data/service-usage.json'), 'utf8'));
-const seen = new Set();
-const rows = source.flatMap((raw) => {
-  const service = String(raw.service ?? '').trim().toLowerCase();
-  const row = { ...raw, service };
-  const key = JSON.stringify(row);
-  if (seen.has(key)) return [];
-  seen.add(key);
-  if (!row.date || !service || !Number.isFinite(row.requests) || !Number.isFinite(row.errors) || !Number.isFinite(row.cost_usd)) return [];
-  row.p95_ms = Number.isFinite(row.p95_ms) ? row.p95_ms : null;
-  return [row];
-});
+const { rows, changes } = cleanUsage(source);
 const services = [...new Set(rows.map((r) => r.service))].sort();
 const dates = rows.map((r) => r.date).sort();
 
@@ -33,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     if (service && service !== 'all') result = result.filter((r) => r.service === service.toLowerCase());
     if (from) result = result.filter((r) => r.date >= from);
     if (to) result = result.filter((r) => r.date <= to);
-    return json(res, { data: result, services, dateRange: { from: dates[0], to: dates.at(-1) }, quality: { sourceRows: source.length, duplicateRowsRemoved: source.length - new Set(source.map((r) => JSON.stringify({ ...r, service: String(r.service).trim().toLowerCase() }))).size, missingLatency: rows.filter((r) => r.p95_ms === null).length } });
+    return json(res, { data: result, services, dateRange: { from: dates[0], to: dates.at(-1) }, quality: { sourceRows: source.length, cleanedRows: rows.length, changes } });
   }
   if (url.pathname === '/' || url.pathname === '/index.html') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
