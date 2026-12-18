@@ -24,6 +24,14 @@ test('drops a renamed service collision on the same date', () => {
   assert.ok(cleaned.changes.some(c => c.action === 'removed' && c.row === 151 && c.reason.includes('already has a record')));
 });
 
+test('drops a renamed collision before the exact lowercase row, keeping the exact row', () => {
+  const renamed = { date: '2026-10-19', service: 'Payments-API', requests: 588035, errors: 737, p95_ms: 46, cost_usd: 147.03 };
+  const canonical = { date: '2026-10-19', service: 'payments-api', requests: 95398, errors: 445, p95_ms: 183, cost_usd: 96.98 };
+  const { rows, changes } = cleanUsage([renamed, canonical]);
+  assert.deepEqual(rows, [canonical]);
+  assert.ok(changes.some(c => c.row === 0 && c.action === 'removed' && c.reason.includes('already has a record')));
+});
+
 test('preserves rows with missing latency and records null latency', () => {
   const missing = cleaned.rows.filter(r => r.p95_ms === null);
   assert.equal(missing.length, 2);
@@ -43,4 +51,14 @@ test('rejects records without required usage values', () => {
   const { rows, changes } = cleanUsage([{ date: '2026-01-01', service: 'broken', requests: NaN, errors: 1 }]);
   assert.deepEqual(rows, []);
   assert.ok(changes.some(c => c.action === 'removed' && c.fields.includes('requests')));
+});
+
+test('includes source date and original service on every cleaning change', () => {
+  assert.ok(cleaned.changes.length > 0);
+  for (const change of cleaned.changes) {
+    assert.ok(Object.hasOwn(change, 'date'));
+    assert.ok(Object.hasOwn(change, 'service'));
+    assert.equal(change.date, source[change.row].date);
+    assert.equal(change.service, source[change.row].service);
+  }
 });

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { cleanUsage } from './lib/clean.js';
+import { findWorseningServices } from './lib/trends.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const source = JSON.parse(await readFile(path.join(root, 'data/service-usage.json'), 'utf8'));
@@ -17,14 +18,17 @@ function json(res, body) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/usage') {
-    let result = rows;
+    let dateFiltered = rows;
     const service = url.searchParams.get('service');
     const from = url.searchParams.get('from');
     const to = url.searchParams.get('to');
-    if (service && service !== 'all') result = result.filter((r) => r.service === service.toLowerCase());
-    if (from) result = result.filter((r) => r.date >= from);
-    if (to) result = result.filter((r) => r.date <= to);
-    return json(res, { data: result, services, dateRange: { from: dates[0], to: dates.at(-1) }, quality: { sourceRows: source.length, cleanedRows: rows.length, changes } });
+    if (from) dateFiltered = dateFiltered.filter((r) => r.date >= from);
+    if (to) dateFiltered = dateFiltered.filter((r) => r.date <= to);
+    const worsening = findWorseningServices(dateFiltered);
+    const result = service && service !== 'all'
+      ? dateFiltered.filter((r) => r.service === service.toLowerCase())
+      : dateFiltered;
+    return json(res, { data: result, services, worsening, dateRange: { from: dates[0], to: dates.at(-1) }, quality: { sourceRows: source.length, cleanedRows: rows.length, changes } });
   }
   if (url.pathname === '/' || url.pathname === '/index.html') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

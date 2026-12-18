@@ -4,7 +4,7 @@ A small operations dashboard for reviewing 30 days of usage across services. It 
 
 ## Run it
 
-Requires Node.js with ES module and `node:test` support.
+Requires Node 18 or later.
 
 ```sh
 npm start
@@ -27,7 +27,7 @@ npm test
 - Total requests, aggregate error rate, and total cost for the selected data.
 - Service filter, date range, and service-name search.
 - Daily request-volume chart and per-service request, error-rate, latency, and cost breakdown.
-- An alert for the selected service with the highest error rate when it exceeds 1%.
+- A **Getting worse** alert when a service’s recent error rate is at least 1.5× its prior rate and at least 0.25 percentage points higher. It compares the latest seven available dates with the previous seven, shows both date windows, and remains visible regardless of the selected service filter.
 - A collapsible **Data cleaning notes** section that explains changes made to source rows. The cost card also notes when a day’s cost was excluded.
 
 The API is available at `/api/usage`. It accepts optional `service`, `from`, and `to` query parameters and returns cleaned rows, service/date metadata, and the cleaning change log.
@@ -46,4 +46,8 @@ The cleaner also removes malformed rows that lack a date, service, request count
 
 ## Trend check
 
-`lib/trends.js` exports a helper that compares each service's error rate in the latest seven available dates with the previous seven. Tests cover worsening, unchanged/improving, and insufficient-data cases. The helper is not currently shown on the dashboard.
+The page's **Getting worse** alert compares each service's error rate over the latest seven available dates with the previous seven dates in the selected date range. A service is flagged only when its recent rate is at least 1.5× its prior rate and at least 0.25 percentage points higher. The alert shows both date windows and stays visible when the service filter changes. Tests cover worsening, insignificant increases, unchanged/improving rates, and insufficient data.
+
+## What I checked
+
+I went through the supplied rows and followed up on the cases that could change the totals or make the service breakdown misleading. In particular, I checked that the `Payments-API` row with web-gateway's numbers is dropped even if it appears before the real `payments-api` row, and that the negative search cost does not remove its traffic or errors. I also checked the missing latency values, the exact duplicate, and the trend thresholds so tiny rate changes like ledger's don't trigger the alert. `npm test` covers these cases and passes.
